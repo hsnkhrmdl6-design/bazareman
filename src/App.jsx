@@ -8,6 +8,8 @@ const fallbackCats = ['وسایل نقلیه','املاک','موبایل و دی
 const adminSections = [['listings','آگهی‌ها'],['users','کاربران'],['reports','گزارش تخلف'],['shops','فروشگاه‌ها'],['promotions','تبلیغات'],['payments','پرداخت‌ها'],['sms','پیامک‌ها'],['categories','دسته‌بندی‌ها'],['settings','تنظیمات']];
 const money = v => v == null || v === '' ? 'توافقی' : Number(v).toLocaleString('fa-IR') + ' تومان';
 const messageOf = e => e?.message || 'خطای نامشخص؛ اتصال و تنظیمات پایگاه‌داده را بررسی کنید.';
+const toEnglishDigits = value => String(value).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const normalizeIranPhone = value => { let p=toEnglishDigits(value).replace(/[^+0-9]/g,''); if(p.startsWith('09')) p='+98'+p.slice(1); else if(p.startsWith('9') && p.length===10) p='+98'+p; else if(p.startsWith('0098')) p='+'+p.slice(2); return p; };
 
 export default function App() {
   const [session,setSession] = useState(null), [profile,setProfile] = useState(null);
@@ -64,12 +66,13 @@ export default function App() {
   }),[listings,search,filterCat,filterProvince,filterCity]);
   async function sendOtp() {
     if(!db) return setNotice('اتصال پایگاه‌داده تنظیم نشده است.');
-    if(!/^(\+98|0)?9\d{9}$/.test(phone.replace(/\s/g,''))) return setNotice('شماره موبایل را با قالب درست وارد کنید.');
-    setBusy(true); const {error} = await db.auth.signInWithOtp({phone:phone.trim()}); setBusy(false);
+    const normalized=normalizeIranPhone(phone);
+    if(!/^\+989\d{9}$/.test(normalized)) return setNotice('شماره موبایل را به شکل ۰۹۱۲۳۴۵۶۷۸۹ وارد کنید.');
+    setBusy(true); const {error} = await db.auth.signInWithOtp({phone:normalized}); setBusy(false);
     if(error) setNotice(messageOf(error)); else { setOtpSent(true); setNotice('درخواست کد ثبت شد؛ اگر پیامک نرسید، تنظیمات ارائه‌دهنده پیامک در Supabase را بررسی کنید.'); }
   }
   async function verifyOtp() {
-    setBusy(true); const {error} = await db.auth.verifyOtp({phone:phone.trim(),token:otp.trim(),type:'sms'}); setBusy(false);
+    setBusy(true); const {error} = await db.auth.verifyOtp({phone:normalizeIranPhone(phone),token:toEnglishDigits(otp).trim(),type:'sms'}); setBusy(false);
     if(error) setNotice(messageOf(error)); else { setTab('home'); setOtp(''); setOtpSent(false); setNotice('ورود انجام شد.'); }
   }
   async function createListing(e) {
@@ -81,7 +84,7 @@ export default function App() {
     setBusy(true);
     const {data:row,error} = await db.from('listings').insert({
       owner_id:session.user.id,title:title.trim(),description:description.trim(),
-      price:price ? Number(price.replace(/[^\d]/g,'')) : null,
+      price:price ? Number(toEnglishDigits(price).replace(/[^\d]/g,'')) : null,
       category_id:categoryId || null,province_id:provinceId ? Number(provinceId) : null,
       city_id:cityId ? Number(cityId) : null,status:'pending'
     }).select('id').single();
