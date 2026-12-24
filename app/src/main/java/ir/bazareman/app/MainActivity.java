@@ -9,30 +9,29 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebSettings;
 
 public class MainActivity extends Activity {
     private static final int PICK_IMAGE = 41;
-    private static final String HOME_URL = "https://bazare-man.lovable.app";
+    private static final String HOME_URL = "https://hsnkhrmdl6-design.github.io/bazareman/";
     private WebView webView;
     private ValueCallback<Uri[]> pendingUpload;
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
         setContentView(webView);
-        webView.getSettings().setJavaScriptEnabled(true);
-        webView.getSettings().setDomStorageEnabled(true);
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
         webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
-                    FileChooserParams params) {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (pendingUpload != null) pendingUpload.onReceiveValue(null);
                 pendingUpload = callback;
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -45,8 +44,7 @@ public class MainActivity extends Activity {
         webView.loadUrl(HOME_URL);
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_IMAGE && pendingUpload != null) {
             Uri result = resultCode == RESULT_OK && data != null ? data.getData() : null;
@@ -54,15 +52,10 @@ public class MainActivity extends Activity {
             pendingUpload = null;
         }
     }
-
-    @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) webView.goBack();
-        else super.onBackPressed();
+    @Override public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
     }
-
-    @Override
-    protected void onDestroy() {
+    @Override protected void onDestroy() {
         if (pendingUpload != null) pendingUpload.onReceiveValue(null);
         if (webView != null) webView.destroy();
         super.onDestroy();
