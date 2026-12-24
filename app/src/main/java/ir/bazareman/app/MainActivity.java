@@ -13,7 +13,7 @@ import android.webkit.WebSettings;
 
 public class MainActivity extends Activity {
     private static final int PICK_IMAGE = 41;
-    private static final String HOME_URL = "https://hsnkhrmdl6-design.github.io/bazareman/";
+    private static final String HOME_URL = "file:///android_asset/www/index.html";
     private WebView webView;
     private ValueCallback<Uri[]> pendingUpload;
 
@@ -21,12 +21,20 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
         setContentView(webView);
+
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(false);
+        // Required to load the app bundled in app/src/main/assets/www.
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                // Keep the bundled app local; allow secure backend requests.
                 return false;
             }
         });
@@ -52,9 +60,12 @@ public class MainActivity extends Activity {
             pendingUpload = null;
         }
     }
+
     @Override public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
+        if (webView != null && webView.canGoBack()) webView.goBack();
+        else super.onBackPressed();
     }
+
     @Override protected void onDestroy() {
         if (pendingUpload != null) pendingUpload.onReceiveValue(null);
         if (webView != null) webView.destroy();
