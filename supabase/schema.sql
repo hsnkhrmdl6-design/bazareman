@@ -272,3 +272,34 @@ create policy "admin manage payments" on public.payment_orders for update to aut
 
 create policy "admin read sms logs" on public.sms_logs for select to authenticated using (public.is_admin());
 create policy "admin manage app settings" on public.app_settings for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+
+-- Public listing photo bucket. Safe to run repeatedly.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('listing-images','listing-images',true,5242880,array['image/jpeg','image/png','image/webp','image/avif'])
+on conflict (id) do update set public=true, file_size_limit=5242880,
+  allowed_mime_types=array['image/jpeg','image/png','image/webp','image/avif'];
+
+drop policy if exists "public can view listing photos" on storage.objects;
+create policy "public can view listing photos" on storage.objects
+for select to anon, authenticated using (bucket_id='listing-images');
+
+drop policy if exists "users upload own listing photos" on storage.objects;
+create policy "users upload own listing photos" on storage.objects
+for insert to authenticated with check (
+  bucket_id='listing-images' and (storage.foldername(name))[1]=auth.uid()::text
+);
+
+drop policy if exists "owners update own listing photos" on storage.objects;
+create policy "owners update own listing photos" on storage.objects
+for update to authenticated using (
+  bucket_id='listing-images' and ((storage.foldername(name))[1]=auth.uid()::text or public.is_admin())
+) with check (
+  bucket_id='listing-images' and ((storage.foldername(name))[1]=auth.uid()::text or public.is_admin())
+);
+
+drop policy if exists "owners delete own listing photos" on storage.objects;
+create policy "owners delete own listing photos" on storage.objects
+for delete to authenticated using (
+  bucket_id='listing-images' and ((storage.foldername(name))[1]=auth.uid()::text or public.is_admin())
+);
