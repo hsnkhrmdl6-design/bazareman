@@ -15,7 +15,8 @@ export default function App() {
   const [session,setSession] = useState(null), [profile,setProfile] = useState(null);
   const [listings,setListings] = useState([]), [categories,setCategories] = useState([]);
   const [provinces,setProvinces] = useState([]), [cities,setCities] = useState([]);
-  const [tab,setTab] = useState('home'), [notice,setNotice] = useState('');
+  const [tab,setTab] = useState(() => window.location.hash === '#admin' ? 'admin' : 'home'), [notice,setNotice] = useState('');
+  const [authReady,setAuthReady] = useState(false), [profileReady,setProfileReady] = useState(false);
   const [phone,setPhone] = useState(''), [otp,setOtp] = useState(''), [otpSent,setOtpSent] = useState(false);
   const [search,setSearch] = useState(''), [filterCat,setFilterCat] = useState(''), [filterProvince,setFilterProvince] = useState(''), [filterCity,setFilterCity] = useState('');
   const [title,setTitle] = useState(''), [description,setDescription] = useState(''), [price,setPrice] = useState('');
@@ -23,11 +24,16 @@ export default function App() {
   const [photos,setPhotos] = useState([]), [busy,setBusy] = useState(false);
 
   useEffect(() => {
-    if (!db) { setNotice('اتصال پایگاه‌داده تنظیم نشده است؛ ورود، ثبت آگهی و ذخیره اطلاعات تا اتصال Supabase فعال نمی‌شود.'); return; }
-    db.auth.getSession().then(({data,error}) => { if(error) setNotice(messageOf(error)); setSession(data?.session || null); });
+    if (!db) { setAuthReady(true); setNotice('اتصال پایگاه‌داده تنظیم نشده است؛ ورود، ثبت آگهی و ذخیره اطلاعات تا اتصال Supabase فعال نمی‌شود.'); return; }
+    db.auth.getSession().then(({data,error}) => { if(error) setNotice(messageOf(error)); setSession(data?.session || null); setAuthReady(true); });
     const { data: { subscription } } = db.auth.onAuthStateChange((_event,next) => setSession(next));
     return () => subscription.unsubscribe();
   }, []);
+  useEffect(() => {
+    const onHash = () => { if(window.location.hash === '#admin') setTab('admin'); };
+    window.addEventListener('hashchange',onHash); return () => window.removeEventListener('hashchange',onHash);
+  }, []);
+  function openAdmin() { if(window.location.hash !== '#admin') window.location.hash='admin'; setTab('admin'); }
   useEffect(() => {
     if (!db) return;
     loadReferenceData();
@@ -35,9 +41,10 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (!db) return;
-    if (!session?.user) { setProfile(null); return; }
+    if (!session?.user) { setProfile(null); setProfileReady(true); return; }
+    setProfileReady(false);
     db.from('profiles').select('*').eq('id',session.user.id).maybeSingle()
-      .then(({data,error}) => { setProfile(data || null); if(error) setNotice(messageOf(error)); });
+      .then(({data,error}) => { setProfile(data || null); setProfileReady(true); if(error) setNotice(messageOf(error)); });
   }, [session]);
   async function loadReferenceData() {
     const [c,p,ct] = await Promise.all([
@@ -73,7 +80,7 @@ export default function App() {
   }
   async function verifyOtp() {
     setBusy(true); const {error} = await db.auth.verifyOtp({phone:normalizeIranPhone(phone),token:toEnglishDigits(otp).trim(),type:'sms'}); setBusy(false);
-    if(error) setNotice(messageOf(error)); else { setTab('home'); setOtp(''); setOtpSent(false); setNotice('ورود انجام شد.'); }
+    if(error) setNotice(messageOf(error)); else { setTab(window.location.hash === '#admin' ? 'admin' : 'home'); setOtp(''); setOtpSent(false); setNotice('ورود انجام شد.'); }
   }
   async function createListing(e) {
     e.preventDefault();
@@ -104,11 +111,11 @@ export default function App() {
     setNotice(uploadError ? 'آگهی ثبت شد اما بارگذاری عکس کامل نشد: '+messageOf(uploadError) : 'آگهی برای بررسی مدیر ثبت شد؛ پس از تأیید منتشر می‌شود.');
     loadListings();
   }
-  async function logout() { await db?.auth.signOut(); setTab('home'); setNotice('از حساب خارج شدید.'); }
+  async function logout() { await db?.auth.signOut(); window.history.replaceState(null,'',window.location.pathname+window.location.search); setTab('home'); setNotice('از حساب خارج شدید.'); }
   const isAdmin = profile?.role === 'admin' && !profile?.is_blocked;
   const cityOptions = cities.filter(c => !provinceId || String(c.province_id) === String(provinceId));
   return <div className="app" dir="rtl">
-    <header><button className="brand" onClick={()=>setTab('home')}>بازار من <small>خرید و فروش آسان در سراسر ایران</small></button><div className="head-actions">{isAdmin&&<button onClick={()=>setTab('admin')}>پنل مدیریت</button>}<button onClick={()=>setTab(session?'profile':'login')}>{session?'حساب من':'ورود / ثبت‌نام'}</button></div></header>
+    <header><button className="brand" onClick={()=>setTab('home')}>بازار من <small>خرید و فروش آسان در سراسر ایران</small></button><div className="head-actions">{isAdmin&&<button onClick={openAdmin}>پنل مدیریت</button>}<button onClick={()=>setTab(session?'profile':'login')}>{session?'حساب من':'ورود / ثبت‌نام'}</button></div></header>
     {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="بستن">×</button></div>}
     {tab==='home'&&<>
       <section className="hero"><h1>هر چیزی را پیدا کن، یا بفروش!</h1><p>آگهی‌های خرید و فروش از سراسر ایران</p><button className="primary" onClick={()=>setTab(session?'new':'login')}>＋ ثبت آگهی رایگان</button></section>
@@ -124,7 +131,7 @@ export default function App() {
     {tab==='login'&&<section className="panel"><h2>ورود با شماره موبایل</h2><input dir="ltr" inputMode="tel" placeholder="09123456789" value={phone} onChange={e=>setPhone(e.target.value)}/>{otpSent&&<input dir="ltr" inputMode="numeric" placeholder="کد پیامک" value={otp} onChange={e=>setOtp(e.target.value)}/>}<button className="primary" disabled={busy} onClick={otpSent?verifyOtp:sendOtp}>{busy?'لطفاً صبر کنید…':otpSent?'تأیید و ورود':'ارسال کد تأیید'}</button><p className="muted">ورود پیامکی فقط پس از تنظیم شماره و ارائه‌دهنده پیامک در Supabase کار می‌کند.</p></section>}
     {tab==='new'&&<form className="panel" onSubmit={createListing}><h2>ثبت آگهی جدید</h2><input required maxLength="100" placeholder="عنوان آگهی" value={title} onChange={e=>setTitle(e.target.value)}/><select value={categoryId} onChange={e=>setCategoryId(e.target.value)}><option value="">انتخاب دسته‌بندی</option>{categories.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select><select value={provinceId} onChange={e=>{setProvinceId(e.target.value);setCityId('')}}><option value="">انتخاب استان</option>{provinces.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><select value={cityId} onChange={e=>setCityId(e.target.value)}><option value="">انتخاب شهر</option>{cityOptions.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><textarea maxLength="5000" placeholder="توضیحات آگهی" value={description} onChange={e=>setDescription(e.target.value)}/><input inputMode="numeric" placeholder="قیمت به تومان (اختیاری)" value={price} onChange={e=>setPrice(e.target.value)}/><label className="upload">انتخاب عکس (حداکثر ۶ عکس، هرکدام ۵ مگابایت)<input type="file" accept="image/*" multiple onChange={e=>setPhotos(Array.from(e.target.files||[]).slice(0,6))}/></label>{photos.length>0&&<div className="photo-names">{photos.map(f=><span key={f.name+f.size}>{f.name}</span>)}</div>}<p className="muted">آگهی پس از بررسی مدیر منتشر می‌شود. پیش از خرید، کالا و فروشنده را بررسی کنید.</p><button className="primary" disabled={busy} type="submit">{busy?'در حال ثبت و بارگذاری…':'ثبت آگهی برای بررسی'}</button></form>}
     {tab==='profile'&&<section className="panel"><h2>حساب کاربری</h2><p>{session?.user?.phone||session?.user?.email}</p>{isAdmin&&<button className="primary" onClick={()=>setTab('admin')}>ورود به پنل مدیریت</button>}<button onClick={logout}>خروج از حساب</button></section>}
-    {tab==='admin'&&<Admin db={db} profile={profile}/>}
+    {tab==='admin'&&(!authReady || (session && !profileReady) ? <section className="panel"><h2>پنل مدیریت</h2><p>در حال بررسی دسترسی مدیر…</p></section> : !session ? <section className="panel"><h2>ورود مدیر</h2><p>اگر قبلاً در این گوشی وارد حساب مدیر شده‌اید، بدون وارد کردن دوباره شماره یا ایمیل وارد می‌شوید. نشست قبلی پیدا نشد؛ برای اولین ورود باید حساب مدیر تأیید شود.</p><button className="primary" onClick={()=>setTab('login')}>تأیید حساب مدیر</button></section> : <Admin db={db} profile={profile}/>)}
     <nav><button onClick={()=>setTab('home')}>خانه</button><button onClick={()=>setTab(session?'new':'login')}>ثبت آگهی</button><button onClick={()=>setTab(session?'profile':'login')}>حساب من</button>{isAdmin&&<button onClick={()=>setTab('admin')}>مدیریت</button>}</nav>
   </div>;
 }
